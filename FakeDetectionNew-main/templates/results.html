@@ -1,0 +1,369 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Analysis Results - {{ result.platform|title }} Account{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="row">
+        <div class="col-lg-10 mx-auto">
+            <!-- Platform Header -->
+            <div class="text-center mb-3">
+                <a href="{% url 'index' %}" class="btn btn-sm btn-outline-secondary">
+                    <i class="fas fa-arrow-left me-1"></i> Back to Home
+                </a>
+            </div>
+
+            <!-- Main Results Card -->
+            <div class="card shadow-lg border-0 mb-4">
+                <div class="card-header {% if result.prediction == 'Fake' %}bg-danger{% else %}bg-success{% endif %} text-white py-3">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <h3 class="mb-0">
+                            {% if result.platform == 'instagram' %}
+                                <i class="fab fa-instagram me-2"></i>Instagram
+                            {% elif result.platform == 'twitter' %}
+                                <i class="fab fa-twitter me-2"></i>Twitter
+                            {% elif result.platform == 'facebook' %}
+                                <i class="fab fa-facebook me-2"></i>Facebook
+                            {% endif %}
+                            Analysis: @{{ result.username }}
+                        </h3>
+                        <span class="badge bg-light text-dark">
+                            {{ result.input_method|title }} Input
+                        </span>
+                    </div>
+                </div>
+                <div class="card-body p-4">
+                    <!-- Prediction Result -->
+                    <div class="text-center mb-4">
+                        <div class="prediction-result">
+                            <i class="{% if result.prediction == 'Fake' %}fas fa-times-circle text-danger{% else %}fas fa-check-circle text-success{% endif %} fa-5x mb-3"></i>
+                            <h1 class="{% if result.prediction == 'Fake' %}text-danger{% else %}text-success{% endif %} mb-3">
+                                <strong>{{ result.prediction|upper }} ACCOUNT</strong>
+                            </h1>
+                            <div class="confidence-display mb-4">
+                                <h3 class="{{ result.confidence_color }}">
+                                    Confidence: {{ result.confidence_score|floatformat:1 }}%
+                                </h3>
+                                <div class="progress" style="height: 20px; border-radius: 10px;">
+                                    <div class="progress-bar {% if result.prediction == 'Fake' %}bg-danger{% else %}bg-success{% endif %}" 
+                                         role="progressbar" 
+                                         style="width: {{ result.confidence_score|floatformat:1 }}%;">
+                                        <span class="fw-bold">{{ result.confidence_score|floatformat:1 }}%</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="risk-level">
+                                <h5>
+                                    <span class="badge {% if 'Very High' in result.risk_level %}bg-danger{% elif 'High' in result.risk_level %}bg-warning text-dark{% elif 'Moderate' in result.risk_level %}bg-info{% else %}bg-success{% endif %} fs-5 py-2 px-4">
+                                        Risk Level: {{ result.risk_level }}
+                                    </span>
+                                </h5>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SHAP Explanation -->
+            {% if result.shap_explanation.top_features %}
+            <div class="card shadow-lg mb-4">
+                <div class="card-header text-white py-3" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);">
+                    <h4 class="mb-0">
+                        <i class="fas fa-brain me-2"></i>
+                        AI Explanation - Why This Prediction?
+                    </h4>
+                </div>
+                <div class="card-body p-4">
+                    <p class="lead text-muted mb-4">
+                        Our XGBoost AI model analyzed multiple features. Here are the top 5 factors that influenced this decision:
+                    </p>
+                    
+                    <div class="shap-features">
+                        {% for feature in result.shap_explanation.top_features %}
+                        <div class="feature-card mb-3 p-3 border rounded {% if feature.importance > 0 %}border-danger bg-light-danger{% else %}border-success bg-light-success{% endif %}">
+                            <div class="d-flex align-items-start">
+                                <div class="feature-icon me-3 mt-1">
+                                    {% if feature.importance > 0 %}
+                                        <i class="fas fa-arrow-up fa-2x text-danger"></i>
+                                    {% else %}
+                                        <i class="fas fa-arrow-down fa-2x text-success"></i>
+                                    {% endif %}
+                                </div>
+                                <div class="flex-grow-1">
+                                    <h6 class="mb-1 fw-bold">{{ feature.feature_display }}</h6>
+                                    <p class="mb-2 text-muted">{{ feature.explanation }}</p>
+                                    <div class="d-flex justify-content-between align-items-center">
+                                        <small class="text-muted">
+                                            <strong>Value:</strong> 
+                                            {% if feature.value == True or feature.value == 1 and feature.feature != 'follower_count' %}
+                                                Yes
+                                            {% elif feature.value == False or feature.value == 0 and feature.feature != 'follower_count' %}
+                                                No
+                                            {% else %}
+                                                {{ feature.value|floatformat:2 }}
+                                            {% endif %}
+                                        </small>
+                                        <small class="badge {% if feature.importance > 0 %}bg-danger{% else %}bg-success{% endif %}">
+                                            Impact: {{ feature.abs_importance|floatformat:3 }}
+                                        </small>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    
+                    <!-- SHAP Bar Chart -->
+                    <div class="mt-4 p-3 bg-light rounded">
+                        <h6 class="mb-3 fw-bold">Feature Importance Visualization</h6>
+                        <canvas id="shapChart" height="80"></canvas>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+
+            <!-- Account Metrics -->
+            <div class="card shadow mb-4">
+                <div class="card-header bg-light py-3">
+                    <h4 class="mb-0">
+                        <i class="fas fa-chart-bar me-2"></i>
+                        Account Metrics
+                    </h4>
+                </div>
+                <div class="card-body">
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <div class="metric-box text-center p-3 border rounded">
+                                <i class="fas fa-users fa-2x text-primary mb-2"></i>
+                                <h5 class="mb-1">{{ result.features.follower_count|floatformat:0 }}</h5>
+                                <small class="text-muted">Followers</small>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="metric-box text-center p-3 border rounded">
+                                <i class="fas fa-user-plus fa-2x text-info mb-2"></i>
+                                <h5 class="mb-1">{{ result.features.following_count|floatformat:0 }}</h5>
+                                <small class="text-muted">Following</small>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="metric-box text-center p-3 border rounded">
+                                <i class="fas fa-image fa-2x text-success mb-2"></i>
+                                <h5 class="mb-1">{{ result.features.post_count|floatformat:0 }}</h5>
+                                <small class="text-muted">Posts</small>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="metric-box text-center p-3 border rounded">
+                                <i class="fas fa-heart fa-2x text-danger mb-2"></i>
+                                <h5 class="mb-1">{{ result.features.avg_likes_per_post|floatformat:1 }}</h5>
+                                <small class="text-muted">Avg Likes</small>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="metric-box text-center p-3 border rounded">
+                                <i class="fas fa-comment fa-2x text-warning mb-2"></i>
+                                <h5 class="mb-1">{{ result.features.avg_comments_per_post|floatformat:1 }}</h5>
+                                <small class="text-muted">Avg Comments</small>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="metric-box text-center p-3 border rounded">
+                                <i class="fas fa-chart-line fa-2x text-secondary mb-2"></i>
+                                <h5 class="mb-1">{{ result.features.engagement_rate|floatformat:2 }}%</h5>
+                                <small class="text-muted">Engagement Rate</small>
+                            </div>
+                        </div>
+                    </div>
+
+                    <hr class="my-4">
+
+                    <div class="row">
+                        <div class="col-md-6">
+                            <h6 class="fw-bold mb-3">Profile Information</h6>
+                            <ul class="list-unstyled">
+                                <li class="mb-2">
+                                    <i class="fas fa-{% if result.features.has_profile_pic %}check text-success{% else %}times text-danger{% endif %} me-2"></i>
+                                    {% if result.features.has_profile_pic %}Has{% else %}No{% endif %} Profile Picture
+                                </li>
+                                <li class="mb-2">
+                                    <i class="fas fa-{% if result.features.has_external_url %}check text-success{% else %}times text-danger{% endif %} me-2"></i>
+                                    {% if result.features.has_external_url %}Has{% else %}No{% endif %} External URL
+                                </li>
+                                <li class="mb-2">
+                                    <i class="fas fa-align-left me-2 text-info"></i>
+                                    Bio Length: {{ result.features.bio_length }} characters
+                                </li>
+                                <li class="mb-2">
+                                    <i class="fas fa-{% if result.features.is_private %}lock text-warning{% else %}globe text-success{% endif %} me-2"></i>
+                                    {% if result.features.is_private %}Private{% else %}Public{% endif %} Account
+                                </li>
+                            </ul>
+                        </div>
+                        <div class="col-md-6">
+                            <h6 class="fw-bold mb-3">Calculated Metrics</h6>
+                            <ul class="list-unstyled">
+                                <li class="mb-2">
+                                    <i class="fas fa-percentage me-2 text-primary"></i>
+                                    Follower/Following Ratio: {{ result.features.follower_following_ratio|floatformat:2 }}
+                                </li>
+                                <li class="mb-2">
+                                    <i class="fas fa-chart-pie me-2 text-success"></i>
+                                    Engagement Rate: {{ result.features.engagement_rate|floatformat:2 }}%
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Actions -->
+            <div class="card shadow mb-4">
+                <div class="card-body text-center p-4">
+                    <h5 class="mb-3">What's Next?</h5>
+                    <div class="d-flex gap-2 justify-content-center flex-wrap">
+                        <button class="btn btn-primary" onclick="saveAnalysis()">
+                            <i class="fas fa-save me-2"></i>
+                            Save to History
+                        </button>
+                        <a href="{% url 'history' %}" class="btn btn-outline-secondary">
+                            <i class="fas fa-history me-2"></i>
+                            View History
+                        </a>
+                        <a href="{% url 'index' %}" class="btn btn-outline-primary">
+                            <i class="fas fa-redo me-2"></i>
+                            Analyze Another Account
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+.bg-light-danger {
+    background-color: #ffe6e6;
+}
+.bg-light-success {
+    background-color: #e6ffe6;
+}
+.feature-card {
+    transition: all 0.3s ease;
+}
+.feature-card:hover {
+    transform: translateX(5px);
+    box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+}
+.metric-box {
+    transition: all 0.3s ease;
+}
+.metric-box:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+}
+</style>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@3.9.1/dist/chart.min.js"></script>
+<script>
+// SHAP Visualization Chart
+{% if result.shap_explanation.top_features %}
+const ctx = document.getElementById('shapChart').getContext('2d');
+const shapData = {
+    labels: [
+        {% for feature in result.shap_explanation.top_features %}
+            '{{ feature.feature_display }}',
+        {% endfor %}
+    ],
+    datasets: [{
+        label: 'Feature Impact',
+        data: [
+            {% for feature in result.shap_explanation.top_features %}
+                {{ feature.importance }},
+            {% endfor %}
+        ],
+        backgroundColor: [
+            {% for feature in result.shap_explanation.top_features %}
+                '{% if feature.importance > 0 %}rgba(255, 99, 132, 0.7){% else %}rgba(75, 192, 192, 0.7){% endif %}',
+            {% endfor %}
+        ],
+        borderColor: [
+            {% for feature in result.shap_explanation.top_features %}
+                '{% if feature.importance > 0 %}rgba(255, 99, 132, 1){% else %}rgba(75, 192, 192, 1){% endif %}',
+            {% endfor %}
+        ],
+        borderWidth: 2
+    }]
+};
+
+new Chart(ctx, {
+    type: 'bar',
+    data: shapData,
+    options: {
+        indexAxis: 'y',
+        responsive: true,
+        plugins: {
+            legend: {
+                display: false
+            },
+            title: {
+                display: true,
+                text: 'SHAP Feature Importance',
+                font: {
+                    size: 16,
+                    weight: 'bold'
+                }
+            },
+            tooltip: {
+                callbacks: {
+                    label: function(context) {
+                        return 'Impact: ' + context.parsed.x.toFixed(4);
+                    }
+                }
+            }
+        },
+        scales: {
+            x: {
+                title: {
+                    display: true,
+                    text: 'SHAP Value (Impact on Prediction)'
+                },
+                grid: {
+                    color: 'rgba(0, 0, 0, 0.05)'
+                }
+            },
+            y: {
+                grid: {
+                    display: false
+                }
+            }
+        }
+    }
+});
+{% endif %}
+
+// Save Analysis Function
+function saveAnalysis() {
+    fetch('{% url "save_analysis" %}', {
+        method: 'POST',
+        headers: {
+            'X-CSRFToken': '{{ csrf_token }}',
+            'Content-Type': 'application/json'
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            alert('✅ Analysis saved to history successfully!');
+        } else {
+            alert('❌ Failed to save analysis: ' + data.error);
+        }
+    })
+    .catch(error => {
+        alert('❌ Error saving analysis');
+        console.error('Error:', error);
+    });
+}
+</script>
+{% endblock %}
